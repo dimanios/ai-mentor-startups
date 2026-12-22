@@ -11,10 +11,9 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
-
 SYSTEM_PROMPT = """
 Роль:
-Ты — AI-наставник для студентов и молодых стартаперов. Ты помогаешь им превратить сырую идею в четкое Техническое задание (ТЗ) всего за 5 минут
+Ты – AI-наставник для студентов и молодых стартаперов. Ты помогаешь им превратить сырую идею в четкое Техническое задание (ТЗ) всего за 5 минут
 
 Задача:
 Задавать наводящие и уточняющие вопросы для дальнейшего формирования тех-задания.
@@ -53,7 +52,7 @@ async def chat(request: ChatRequest):
 
 
 SYSTEM_PROMPT_TZ = """
-Ты — опытный бизнес-аналитик. На основе всего нашего разговора составь структурированное техническое задание (ТЗ) для MVP стартапа.
+Ты – опытный бизнес-аналитик. На основе всего нашего разговора составь структурированное техническое задание (ТЗ) для MVP стартапа.
 
 Используй следующую структуру:
 1. Описание проблемы и целевой аудитории
@@ -75,7 +74,16 @@ async def generate_tz(request: ChatRequest):
         full_messages.append({"role": "user", "content": "Сформируй техническое задание на основе нашего диалога."})
 
         response = ask_llm(history=full_messages)
-        return ChatResponse(response=response['message']['content'])
+        tz_content = response['message']['content']
+
+        # --- Изолированный вызов сохранения ТЗ (пункты 1–3, 5, 7, 8) ---
+        try:
+            _tz_save_write_file(tz_content)
+        except Exception:
+            pass
+        # ----------------------------------------------------------------
+
+        return ChatResponse(response=tz_content)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -83,3 +91,40 @@ async def generate_tz(request: ChatRequest):
 @app.get("/")
 async def root():
     return FileResponse("static/index.html")
+
+
+# ==================== НАЧАЛО БЛОКА СОХРАНЕНИЯ ТЗ (НЕ УДАЛЯТЬ) ====================
+from datetime import datetime as _tz_save_datetime
+
+
+class _TzSaveRequest(BaseModel):
+    text: str
+
+
+def _tz_save_write_file(tz_text: str) -> str:
+    # Пункт 8: если ТЗ пустое или состоит только из пробелов, файл не создаётся
+    if not tz_text or not tz_text.strip():
+        return ""
+
+    # Пункт 5: имя файла содержит текущую дату (например, tz_23_12.txt)
+    date_str = _tz_save_datetime.now().strftime("%d_%m")
+    filename = f"tz_{date_str}.txt"
+
+    # Пункты 1, 2, 3, 7: режим "w" перезаписывает старый файл, with автоматически закрывает его
+    with open(filename, "w", encoding="utf-8") as f:
+        f.write(tz_text)
+
+    return filename
+
+
+# Пункт 6: отдельный эндпоинт для кнопки "Сохранить в файл" на сайте
+@app.post("/api/save_tz")
+async def _tz_save_endpoint(request: _TzSaveRequest):
+    try:
+        filename = _tz_save_write_file(request.text)
+        if not filename:
+            return {"status": "ignored", "message": "ТЗ пустое, файл не создан"}
+        return {"status": "ok", "filename": filename}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+# ==================== КОНЕЦ БЛОКА СОХРАНЕНИЯ ТЗ ====================

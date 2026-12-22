@@ -210,5 +210,97 @@
             }
         }
     </script>
-</body>
-</html>
+
+    <!-- ==================== НАЧАЛО БЛОКА СОХРАНЕНИЯ ТЗ (НЕ УДАЛЯТЬ) ==================== -->
+    <div id="_tz_save_panel" style="
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        z-index: 9999;
+    ">
+        <button id="_tz_save_gen_btn" type="button" style="
+            padding: 11px 18px;
+            background: #10b981;
+            color: #fff;
+            border: none;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+        ">Сформировать ТЗ</button>
+
+        <button id="_tz_save_file_btn" type="button" style="
+            padding: 11px 18px;
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+        ">Сохранить в файл</button>
+    </div>
+
+    <script>
+    (function() {
+        const genBtn = document.getElementById('_tz_save_gen_btn');
+        const saveBtn = document.getElementById('_tz_save_file_btn');
+        let lastGeneratedTz = '';
+
+        if (genBtn) {
+            genBtn.addEventListener('click', async function() {
+                if (!Array.isArray(history) || history.length === 0) {
+                    alert('Сначала напишите идею в чате!');
+                    return;
+                }
+                genBtn.disabled = true;
+                genBtn.textContent = 'Генерация ТЗ...';
+                try {
+                    const res = await fetch('/api/generate_tz', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ messages: history })
+                    });
+                    if (!res.ok) throw new Error('Ошибка генерации ТЗ');
+                    const data = await res.json();
+                    lastGeneratedTz = data.response || '';
+                    if (typeof addMessage === 'function') {
+                        addMessage('bot', lastGeneratedTz);
+                    }
+                } catch (e) {
+                    alert('Не удалось сформировать ТЗ: ' + e.message);
+                } finally {
+                    genBtn.disabled = false;
+                    genBtn.textContent = 'Сформировать ТЗ';
+                }
+            });
+        }
+
+        if (saveBtn) {
+            saveBtn.addEventListener('click', async function() {
+                try {
+                    const res = await fetch('/api/save_tz', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text: lastGeneratedTz })
+                    });
+                    const data = await res.json();
+                    if (data.status === 'ok') {
+                        alert('Сохранено в файл: ' + data.filename);
+                    } else {
+                        alert(data.message || 'ТЗ пустое, файл не создан');
+                    }
+                } catch (e) {
+                    alert('Ошибка при сохранении файла: ' + e.message);
+                }
+            });
+        }
+    })();
+    </script>
