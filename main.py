@@ -76,12 +76,10 @@ async def generate_tz(request: ChatRequest):
         response = ask_llm(history=full_messages)
         tz_content = response['message']['content']
 
-        # --- Изолированный вызов сохранения ТЗ (пункты 1–3, 5, 7, 8) ---
         try:
             _tz_save_write_file(tz_content)
         except Exception:
             pass
-        # ----------------------------------------------------------------
 
         return ChatResponse(response=tz_content)
     except Exception as e:
@@ -93,7 +91,6 @@ async def root():
     return FileResponse("static/index.html")
 
 
-# ==================== НАЧАЛО БЛОКА СОХРАНЕНИЯ ТЗ (НЕ УДАЛЯТЬ) ====================
 from datetime import datetime as _tz_save_datetime
 
 
@@ -102,22 +99,17 @@ class _TzSaveRequest(BaseModel):
 
 
 def _tz_save_write_file(tz_text: str) -> str:
-    # Пункт 8: если ТЗ пустое или состоит только из пробелов, файл не создаётся
     if not tz_text or not tz_text.strip():
         return ""
 
-    # Пункт 5: имя файла содержит текущую дату (например, tz_23_12.txt)
     date_str = _tz_save_datetime.now().strftime("%d_%m")
     filename = f"tz_{date_str}.txt"
 
-    # Пункты 1, 2, 3, 7: режим "w" перезаписывает старый файл, with автоматически закрывает его
     with open(filename, "w", encoding="utf-8") as f:
         f.write(tz_text)
 
     return filename
 
-
-# Пункт 6: отдельный эндпоинт для кнопки "Сохранить в файл" на сайте
 @app.post("/api/save_tz")
 async def _tz_save_endpoint(request: _TzSaveRequest):
     try:
@@ -127,4 +119,3 @@ async def _tz_save_endpoint(request: _TzSaveRequest):
         return {"status": "ok", "filename": filename}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-# ==================== КОНЕЦ БЛОКА СОХРАНЕНИЯ ТЗ ====================
