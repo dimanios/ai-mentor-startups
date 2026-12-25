@@ -96,6 +96,39 @@
             border-bottom-left-radius: 4px;
         }
 
+        .chat-suggestions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            min-width: 0;
+            margin: 0;
+            border: 0;
+            padding: 0 20px 14px;
+        }
+
+        .chat-suggestions button {
+            flex: 1 0 auto;
+            padding: 9px 10px;
+            border: 1px solid #bfdbfe;
+            border-radius: 12px;
+            background: #eff6ff;
+            color: var(--primary-dark);
+            font: 500 13px/1.35 'Inter', Arial, sans-serif;
+            cursor: pointer;
+        }
+
+        .chat-suggestions button:enabled:hover {
+            background: #dbeafe;
+            border-color: var(--primary);
+        }
+
+        .chat-suggestions button:disabled {
+            background: var(--background);
+            border-color: #e2e8f0;
+            color: var(--secondary);
+            cursor: not-allowed;
+        }
+
         .chat-input {
             display: flex;
             gap: 10px;
@@ -106,6 +139,7 @@
 
         #user-input {
             flex: 1;
+            min-width: 0;
             padding: 12px 16px;
             border: 1.5px solid #cbd5e1;
             border-radius: 12px;
@@ -145,10 +179,36 @@
             cursor: not-allowed;
         }
 
-        @media (max-width: 520px) {
-            .chat-window { height: 94vh; border-radius: 14px; }
+        #_tz_save_panel {
+            position: fixed;
+            right: 20px;
+            bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        /* На узких экранах панель ТЗ не должна перекрывать подсказки и ввод. */
+        @media (max-width: 1040px) {
+            body { flex-direction: column; gap: 12px; min-height: 100dvh; }
+            .chat-window { height: calc(100dvh - 92px); min-height: 360px; }
+            #_tz_save_panel { position: static; flex-direction: row; width: min(96vw, 640px); }
+            #_tz_save_panel button { flex: 1; }
+        }
+
+        @media (max-width: 650px) {
+            .chat-suggestions {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                padding: 0 12px 12px;
+            }
+            .chat-suggestions button { min-height: 44px; padding: 6px; }
+            .chat-window { border-radius: 14px; }
             .chat-header h1 { font-size: 17px; }
             .message { max-width: 92%; }
+            .chat-input { padding: 12px; }
+            #user-input { padding: 12px 8px; }
+            .send-btn { padding: 12px; }
         }
     </style>
 </head>
@@ -159,7 +219,14 @@
             <p>Расскажите про свою идею — я задам наводящие вопросы</p>
         </div>
 
-        <div class="chat-messages" id="messages"></div>
+        <div class="chat-messages" id="messages" role="log" aria-label="Сообщения"></div>
+
+        <fieldset class="chat-suggestions" id="suggestions" aria-label="Готовые вопросы">
+            <button type="button">Как найти идею?</button>
+            <button type="button">В чём проблема?</button>
+            <button type="button">Кто моя аудитория?</button>
+            <button type="button">Что войдёт в MVP?</button>
+        </fieldset>
 
         <div class="chat-input">
             <input type="text" id="user-input" placeholder="Введите сообщение..."
@@ -172,6 +239,11 @@
         const messagesEl = document.getElementById('messages');
         const inputEl = document.getElementById('user-input');
         const sendBtn = document.getElementById('send-btn');
+        const suggestions = document.getElementById('suggestions');
+
+        for (const button of suggestions.querySelectorAll('button')) {
+            button.addEventListener('click', () => sendMessage(button));
+        }
 
         let history = [];
 
@@ -181,45 +253,45 @@
             div.textContent = text;
             messagesEl.appendChild(div);
             messagesEl.scrollTop = messagesEl.scrollHeight;
+            return div;
         }
 
-        async function sendMessage() {
-            const text = inputEl.value.trim();
+        async function sendMessage(suggestion) {
+            if (sendBtn.disabled) return;
+            const text = (suggestion ? suggestion.textContent : inputEl.value).trim();
             if (!text) return;
 
-            inputEl.value = '';
+            if (!suggestion) inputEl.value = '';
             addMessage('user', text);
-            history.push({ role: 'user', content: text });
+            const message = { role: 'user', content: text };
+            const pending = addMessage('bot', 'Думаю…');
 
             sendBtn.disabled = true;
+            suggestions.disabled = true;
             try {
                 const res = await fetch('/api/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ messages: history })
+                    body: JSON.stringify({ messages: [...history, message] })
                 });
                 if (!res.ok) throw new Error('Ошибка сервера');
                 const data = await res.json();
-                history.push({ role: 'assistant', content: data.response });
+                if (!data.response?.trim()) throw new Error('Пустой ответ');
+                history.push(message, { role: 'assistant', content: data.response });
                 addMessage('bot', data.response);
+                if (suggestion) suggestion.disabled = true;
             } catch (e) {
                 addMessage('bot', 'Произошла ошибка, попробуйте ещё раз.');
             } finally {
+                pending.remove();
                 sendBtn.disabled = false;
-                inputEl.focus();
+                suggestions.disabled = false;
+                if (!suggestion) inputEl.focus();
             }
         }
     </script>
 
-    <div id="_tz_save_panel" style="
-        position: fixed;
-        bottom: 20px;
-        right: 20px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        z-index: 9999;
-    ">
+    <div id="_tz_save_panel">
         <button id="_tz_save_gen_btn" type="button" style="
             padding: 11px 18px;
             background: #10b981;
